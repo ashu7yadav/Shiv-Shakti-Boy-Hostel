@@ -1,7 +1,14 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
+import {
+  getAuth,
+  getRedirectResult,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signInWithRedirect,
+} from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
+import { shouldFallbackToRedirect } from '../utils/authErrors';
 
 const app = initializeApp(firebaseConfig);
 
@@ -12,6 +19,40 @@ export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'ashutosh7yadav@gmail.com';
+
+function isInEmbeddedFrame(): boolean {
+  try {
+    return typeof window !== 'undefined' && window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
+export async function signInWithGoogle(): Promise<'signed-in' | 'redirecting'> {
+  try {
+    await signInWithPopup(auth, googleProvider);
+    return 'signed-in';
+  } catch (error) {
+    if (shouldFallbackToRedirect(error, isInEmbeddedFrame())) {
+      await signInWithRedirect(auth, googleProvider);
+      return 'redirecting';
+    }
+    throw error;
+  }
+}
+
+export async function signInWithGoogleRedirect(): Promise<void> {
+  await signInWithRedirect(auth, googleProvider);
+}
+
+export async function consumeGoogleRedirectError(): Promise<unknown | null> {
+  try {
+    await getRedirectResult(auth);
+    return null;
+  } catch (error) {
+    return error;
+  }
+}
 
 export enum OperationType {
   CREATE = 'create',

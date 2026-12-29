@@ -1,0 +1,55 @@
+/**
+ * Pure helpers for classifying and formatting Firebase Google Sign-In errors,
+ * including popup-blocked redirect fallback decisions on external hosting (e.g. Vercel).
+ */
+
+export function extractFirebaseAuthCode(error: unknown): string {
+  if (
+    error &&
+    typeof error === 'object' &&
+    'code' in error &&
+    typeof (error as { code?: unknown }).code === 'string'
+  ) {
+    return (error as { code: string }).code;
+  }
+
+  const message = error instanceof Error ? error.message : String(error ?? '');
+  const match = message.match(/\((auth\/[a-z0-9-]+)\)/i);
+  return match ? match[1].toLowerCase() : '';
+}
+
+export function shouldFallbackToRedirect(error: unknown, isEmbeddedFrame: boolean): boolean {
+  if (isEmbeddedFrame) return false;
+  const code = extractFirebaseAuthCode(error);
+  return (
+    code === 'auth/popup-blocked' ||
+    code === 'auth/operation-not-supported-in-this-environment'
+  );
+}
+
+export function formatAuthErrorMessage(error: unknown, hostname?: string): string {
+  const code = extractFirebaseAuthCode(error);
+  const safeHost = (hostname || '').trim();
+
+  switch (code) {
+    case 'auth/popup-blocked':
+      return 'Your browser blocked the Google sign-in popup. Please allow popups for this site or use the redirect sign-in option below.';
+    case 'auth/popup-closed-by-user':
+      return 'The sign-in window was closed before completing login. Please try again.';
+    case 'auth/cancelled-popup-request':
+      return 'Another sign-in window is already open. Please finish or close it and try again.';
+    case 'auth/unauthorized-domain':
+      return safeHost
+        ? `This domain (${safeHost}) is not authorized for Google Sign-In yet. Add it in Firebase Console → Authentication → Settings → Authorized domains.`
+        : 'This domain is not authorized for Google Sign-In yet. Add it in Firebase Console → Authentication → Settings → Authorized domains.';
+    case 'auth/operation-not-supported-in-this-environment':
+      return 'Popup sign-in is not supported in this browser view. Please open the site in Chrome/Safari or use redirect sign-in below.';
+    case 'auth/network-request-failed':
+      return 'Network error while connecting to Google Sign-In. Please check your internet connection and try again.';
+    default:
+      if (error instanceof Error && error.message.trim()) {
+        return error.message;
+      }
+      return 'Sign-in could not be completed. Please try again.';
+  }
+}

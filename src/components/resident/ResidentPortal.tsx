@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import {
   ArrowLeft,
   Bell,
@@ -18,7 +18,13 @@ import {
   Wrench,
 } from 'lucide-react';
 import { DEFAULT_SETTINGS } from '../../data/defaults';
-import { auth, googleProvider } from '../../lib/firebase';
+import {
+  auth,
+  consumeGoogleRedirectError,
+  signInWithGoogle,
+  signInWithGoogleRedirect,
+} from '../../lib/firebase';
+import { formatAuthErrorMessage } from '../../utils/authErrors';
 import {
   fetchResidentPortalData,
   submitMaintenanceRequest,
@@ -141,16 +147,39 @@ export function ResidentPortal({
     return unsub;
   }, [loadPortalData]);
 
+  useEffect(() => {
+    let active = true;
+    consumeGoogleRedirectError().then((err) => {
+      if (active && err) {
+        setAuthError(formatAuthErrorMessage(err, window.location.hostname));
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const handleSignIn = async () => {
     setAuthError('');
     setSigningIn(true);
     try {
-      await signInWithPopup(auth, googleProvider);
+      const result = await signInWithGoogle();
+      if (result === 'signed-in') {
+        setSigningIn(false);
+      }
     } catch (err) {
-      setAuthError(
-        err instanceof Error ? err.message : 'Sign-in was cancelled or blocked.'
-      );
-    } finally {
+      setAuthError(formatAuthErrorMessage(err, window.location.hostname));
+      setSigningIn(false);
+    }
+  };
+
+  const handleRedirectSignIn = async () => {
+    setAuthError('');
+    setSigningIn(true);
+    try {
+      await signInWithGoogleRedirect();
+    } catch (err) {
+      setAuthError(formatAuthErrorMessage(err, window.location.hostname));
       setSigningIn(false);
     }
   };
@@ -294,9 +323,18 @@ export function ResidentPortal({
             type="button"
             disabled={signingIn}
             onClick={handleSignIn}
-            className="w-full py-3.5 px-6 rounded-full bg-[#B8512A] hover:bg-[#C96036] disabled:opacity-60 text-white text-sm font-semibold glow-orange-btn transition-all cursor-pointer mb-4"
+            className="w-full py-3.5 px-6 rounded-full bg-[#B8512A] hover:bg-[#C96036] disabled:opacity-60 text-white text-sm font-semibold glow-orange-btn transition-all cursor-pointer mb-3"
           >
             {signingIn ? 'Opening Sign In...' : 'Sign in with Google'}
+          </button>
+
+          <button
+            type="button"
+            disabled={signingIn}
+            onClick={handleRedirectSignIn}
+            className="block w-full py-2 text-xs text-[#D8B98B] hover:text-white disabled:opacity-60 transition-colors cursor-pointer mb-3"
+          >
+            Popup blocked? Sign in with redirect instead
           </button>
 
           <button
