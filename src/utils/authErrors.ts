@@ -23,14 +23,21 @@ export function isPopupUnavailableError(error: unknown): boolean {
   return /window\.open is not a function|open is not a function/i.test(message);
 }
 
-export function shouldFallbackToRedirect(error: unknown, isEmbeddedFrame: boolean): boolean {
+export function shouldFallbackToRedirect(
+  error: unknown,
+  isEmbeddedFrame: boolean,
+  isSameOriginAuthDomain = false
+): boolean {
   if (isEmbeddedFrame) return false;
   const code = extractFirebaseAuthCode(error);
-  return (
+  if (isPopupUnavailableError(error)) return true;
+  if (
     code === 'auth/popup-blocked' ||
-    code === 'auth/operation-not-supported-in-this-environment' ||
-    isPopupUnavailableError(error)
-  );
+    code === 'auth/operation-not-supported-in-this-environment'
+  ) {
+    return isSameOriginAuthDomain;
+  }
+  return false;
 }
 
 export function formatAuthErrorMessage(error: unknown, hostname?: string): string {

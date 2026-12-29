@@ -29,20 +29,27 @@ test('isPopupUnavailableError detects disabled window.open TypeErrors', () => {
   assert.equal(isPopupUnavailableError(new Error('Firebase: Error (auth/popup-blocked).')), false);
 });
 
-test('shouldFallbackToRedirect falls back only on top-level popup-blocked or unsupported environments', () => {
+test('shouldFallbackToRedirect falls back safely without cross-origin redirect loops', () => {
   const blocked = { code: 'auth/popup-blocked' };
   const unsupported = { code: 'auth/operation-not-supported-in-this-environment' };
   const closed = { code: 'auth/popup-closed-by-user' };
   const unauthorized = { code: 'auth/unauthorized-domain' };
   const noOpen = new TypeError('window.open is not a function');
 
-  assert.equal(shouldFallbackToRedirect(blocked, false), true);
-  assert.equal(shouldFallbackToRedirect(unsupported, false), true);
-  assert.equal(shouldFallbackToRedirect(noOpen, false), true);
-  assert.equal(shouldFallbackToRedirect(noOpen, true), false);
-  assert.equal(shouldFallbackToRedirect(blocked, true), false);
-  assert.equal(shouldFallbackToRedirect(closed, false), false);
-  assert.equal(shouldFallbackToRedirect(unauthorized, false), false);
+  // Same-origin proxy active: auto-fallback to redirect works reliably
+  assert.equal(shouldFallbackToRedirect(blocked, false, true), true);
+  assert.equal(shouldFallbackToRedirect(unsupported, false, true), true);
+
+  // Cross-origin authDomain: avoid bouncing into a third-party cookie drop loop
+  assert.equal(shouldFallbackToRedirect(blocked, false, false), false);
+  assert.equal(shouldFallbackToRedirect(unsupported, false, false), false);
+
+  // Disabled window.open on top-level tab still falls back; embedded frame never does
+  assert.equal(shouldFallbackToRedirect(noOpen, false, false), true);
+  assert.equal(shouldFallbackToRedirect(noOpen, true, true), false);
+  assert.equal(shouldFallbackToRedirect(blocked, true, true), false);
+  assert.equal(shouldFallbackToRedirect(closed, false, true), false);
+  assert.equal(shouldFallbackToRedirect(unauthorized, false, true), false);
 });
 
 test('formatAuthErrorMessage produces clear user guidance for common Vercel auth errors', () => {

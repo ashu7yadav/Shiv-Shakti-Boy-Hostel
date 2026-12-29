@@ -13,7 +13,13 @@ import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { REDIRECT_PENDING_KEY, shouldFallbackToRedirect } from '../utils/authErrors';
 
-const app = initializeApp(firebaseConfig);
+const resolvedAuthDomain =
+  import.meta.env.VITE_FIREBASE_AUTH_DOMAIN?.trim() || firebaseConfig.authDomain;
+
+const app = initializeApp({
+  ...firebaseConfig,
+  authDomain: resolvedAuthDomain,
+});
 
 // CRITICAL: pass explicit firestoreDatabaseId from firebase-applet-config.json
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
@@ -21,7 +27,7 @@ export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
-// Ensure sessions persist across tabs/reloads when browser storage is permitted
+// Ensure sessions persist across tabs/reloads (started immediately; never awaited before signInWithPopup)
 const persistenceReady =
   typeof window !== 'undefined'
     ? setPersistence(auth, browserLocalPersistence).catch(() => undefined)
@@ -35,6 +41,11 @@ function isInEmbeddedFrame(): boolean {
   } catch {
     return true;
   }
+}
+
+function isSameOriginAuthDomain(): boolean {
+  if (typeof window === 'undefined') return false;
+  return window.location.hostname.toLowerCase() === resolvedAuthDomain.toLowerCase();
 }
 
 function markPendingRedirect(): void {
@@ -56,12 +67,11 @@ function readAndClearPendingRedirect(): boolean {
 }
 
 export async function signInWithGoogle(): Promise<'signed-in' | 'redirecting'> {
-  await persistenceReady;
-
   const popupUnavailable =
     typeof window !== 'undefined' && typeof window.open !== 'function';
   if (popupUnavailable) {
     if (!isInEmbeddedFrame()) {
+      await persistenceReady;
       markPendingRedirect();
       await signInWithRedirect(auth, googleProvider);
       return 'redirecting';
@@ -70,11 +80,13 @@ export async function signInWithGoogle(): Promise<'signed-in' | 'redirecting'> {
   }
 
   try {
+    // CRITICAL: do NOT await anything before signInWithPopup, or browsers block the popup gesture
     await signInWithPopup(auth, googleProvider);
     readAndClearPendingRedirect();
     return 'signed-in';
   } catch (error) {
-    if (shouldFallbackToRedirect(error, isInEmbeddedFrame())) {
+    if (shouldFallbackToRedirect(error, isInEmbeddedFrame(), isSameOriginAuthDomain())) {
+      await persistenceReady;
       markPendingRedirect();
       await signInWithRedirect(auth, googleProvider);
       return 'redirecting';
