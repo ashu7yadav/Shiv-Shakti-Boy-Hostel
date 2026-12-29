@@ -1,0 +1,395 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized administrator account granting access to CMS management features.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 180 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["owner", "admin"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "createdAt"]
+    },
+    "Room": {
+      "title": "Room",
+      "description": "Hostel room category and inventory details managed by the admin.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "roomType": { "type": "string", "enum": ["Single Sharing", "Double Sharing", "Triple Sharing", "Four Sharing", "Custom"] },
+        "description": { "type": "string", "maxLength": 1200 },
+        "price": { "type": "number" },
+        "priceLabel": { "type": "string", "maxLength": 60 },
+        "capacity": { "type": "number" },
+        "totalBeds": { "type": "number" },
+        "occupiedBeds": { "type": "number" },
+        "availableBeds": { "type": "number" },
+        "facilities": { "type": "array", "description": "Up to 12 included room amenities" },
+        "images": { "type": "array", "description": "Up to 8 room photo URLs" },
+        "availability": { "type": "string", "enum": ["Ask for availability", "Available", "Limited", "Full"] },
+        "securityDeposit": { "type": "number" },
+        "electricityNote": { "type": "string", "maxLength": 100 },
+        "mealsIncluded": { "type": "boolean" },
+        "isPublished": { "type": "boolean" },
+        "displayOrder": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "roomType", "description", "price", "capacity", "totalBeds", "occupiedBeds", "availableBeds", "facilities", "images", "availability", "isPublished", "displayOrder", "updatedAt", "createdAt"]
+    },
+    "Facility": {
+      "title": "Facility",
+      "description": "Hostel amenity or facility displayed on the public website.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 400 },
+        "icon": { "type": "string", "maxLength": 50 },
+        "imageUrl": { "type": "string", "maxLength": 800 },
+        "isPublished": { "type": "boolean" },
+        "displayOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "icon", "imageUrl", "isPublished", "displayOrder", "createdAt", "updatedAt"]
+    },
+    "GalleryItem": {
+      "title": "GalleryItem",
+      "description": "Photo or video asset managed through the CMS media library.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 500 },
+        "mediaType": { "type": "string", "enum": ["image", "video"] },
+        "mediaUrl": { "type": "string", "minLength": 1, "maxLength": 1200 },
+        "thumbnailUrl": { "type": "string", "maxLength": 1200 },
+        "category": { "type": "string", "enum": ["Rooms", "Common Areas", "Dining & Food", "Facilities", "Hostel Exterior"] },
+        "size": { "type": "string", "enum": ["standard", "tall", "wide"] },
+        "isPublished": { "type": "boolean" },
+        "displayOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "mediaType", "mediaUrl", "thumbnailUrl", "category", "isPublished", "displayOrder", "createdAt", "updatedAt"]
+    },
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Global branding, hero, about, highlights, and contact configuration document.",
+      "type": "object",
+      "properties": {
+        "websiteTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "tagline": { "type": "string", "maxLength": 80 },
+        "logoUrl": { "type": "string", "maxLength": 800 },
+        "faviconUrl": { "type": "string", "maxLength": 800 },
+        "heroBadge": { "type": "string", "maxLength": 80 },
+        "heroHeadingLine1": { "type": "string", "maxLength": 80 },
+        "heroHeadingLine2": { "type": "string", "maxLength": 80 },
+        "heroHeadingPrefix3": { "type": "string", "maxLength": 40 },
+        "heroHeadingAccent": { "type": "string", "maxLength": 60 },
+        "heroSubtitle": { "type": "string", "maxLength": 400 },
+        "heroImageUrl": { "type": "string", "maxLength": 800 },
+        "aboutBadge": { "type": "string", "maxLength": 60 },
+        "aboutHeading": { "type": "string", "maxLength": 100 },
+        "aboutHeadingAccent": { "type": "string", "maxLength": 100 },
+        "aboutParagraph1": { "type": "string", "maxLength": 800 },
+        "aboutParagraph2": { "type": "string", "maxLength": 800 },
+        "aboutImageMain": { "type": "string", "maxLength": 800 },
+        "aboutImageInset1": { "type": "string", "maxLength": 800 },
+        "aboutImageInset2": { "type": "string", "maxLength": 800 },
+        "aboutChecklist": { "type": "array", "description": "Up to 6 bullet highlights" },
+        "facilitySpotlightHeading": { "type": "string", "maxLength": 100 },
+        "facilitySpotlightBody": { "type": "string", "maxLength": 500 },
+        "facilitySpotlightImage": { "type": "string", "maxLength": 800 },
+        "facilitySpotlightList": { "type": "array", "description": "Up to 6 highlights" },
+        "phone": { "type": "string", "maxLength": 40 },
+        "whatsapp": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 160 },
+        "address": { "type": "string", "maxLength": 400 },
+        "visitingHours": { "type": "string", "maxLength": 160 },
+        "googleMapsUrl": { "type": "string", "maxLength": 1000 },
+        "googleMapsEmbedUrl": { "type": "string", "maxLength": 1200 },
+        "instagramUrl": { "type": "string", "maxLength": 400 },
+        "facebookUrl": { "type": "string", "maxLength": 400 },
+        "youtubeUrl": { "type": "string", "maxLength": 400 },
+        "upiId": { "type": "string", "maxLength": 120 },
+        "upiPayeeName": { "type": "string", "maxLength": 120 },
+        "upiQrUrl": { "type": "string", "maxLength": 1200 },
+        "seoDescription": { "type": "string", "maxLength": 320 },
+        "roomsDemoNote": { "type": "string", "maxLength": 160 },
+        "facilitiesDemoNote": { "type": "string", "maxLength": 160 },
+        "galleryDemoNote": { "type": "string", "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["websiteTitle", "tagline", "logoUrl", "heroHeadingLine1", "heroSubtitle", "updatedAt"]
+    },
+    "Enquiry": {
+      "title": "Enquiry",
+      "description": "Private visitor contact enquiry readable only by authorized administrators.",
+      "type": "object",
+      "properties": {
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "phone": { "type": "string", "minLength": 7, "maxLength": 20, "pattern": "^[0-9+\\-\\s()]{7,20}$" },
+        "email": { "type": "string", "maxLength": 160 },
+        "roomPreference": { "type": "string", "maxLength": 80 },
+        "moveInDate": { "type": "string", "maxLength": 30 },
+        "message": { "type": "string", "maxLength": 1500 },
+        "status": { "type": "string", "enum": ["New", "Contacted", "Resolved"] },
+        "adminNotes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fullName", "phone", "email", "roomPreference", "moveInDate", "message", "status", "createdAt", "updatedAt"]
+    },
+    "BookingRequest": {
+      "title": "BookingRequest",
+      "description": "Private room booking request with unique reference code.",
+      "type": "object",
+      "properties": {
+        "reference": { "type": "string", "minLength": 6, "maxLength": 24, "pattern": "^SSBH-[A-Z0-9]{4,12}$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "phone": { "type": "string", "minLength": 7, "maxLength": 20, "pattern": "^[0-9+\\-\\s()]{7,20}$" },
+        "email": { "type": "string", "maxLength": 160 },
+        "roomId": { "type": "string", "maxLength": 128 },
+        "roomType": { "type": "string", "maxLength": 80 },
+        "bedsRequired": { "type": "number" },
+        "moveInDate": { "type": "string", "minLength": 4, "maxLength": 30 },
+        "duration": { "type": "string", "maxLength": 60 },
+        "message": { "type": "string", "maxLength": 1500 },
+        "status": { "type": "string", "enum": ["Pending", "Contacted", "Approved", "Rejected", "Completed"] },
+        "adminNotes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reference", "fullName", "phone", "email", "roomType", "bedsRequired", "moveInDate", "duration", "message", "status", "createdAt", "updatedAt"]
+    },
+    "MessMenuDay": {
+      "title": "MessMenuDay",
+      "description": "Daily hostel mess meal schedule managed by the admin.",
+      "type": "object",
+      "properties": {
+        "day": { "type": "string", "maxLength": 20 },
+        "breakfast": { "type": "string", "maxLength": 260 },
+        "lunch": { "type": "string", "maxLength": 260 },
+        "snacks": { "type": "string", "maxLength": 260 },
+        "dinner": { "type": "string", "maxLength": 260 },
+        "displayOrder": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["day", "breakfast", "lunch", "snacks", "dinner", "displayOrder", "updatedAt"]
+    },
+    "VisitRequest": {
+      "title": "VisitRequest",
+      "description": "Scheduled in-person hostel tour request.",
+      "type": "object",
+      "properties": {
+        "reference": { "type": "string", "pattern": "^SSV-[A-Z0-9]{4,12}$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "phone": { "type": "string", "minLength": 7, "maxLength": 20, "pattern": "^[0-9+\\-\\s()]{7,20}$" },
+        "email": { "type": "string", "maxLength": 160 },
+        "visitDate": { "type": "string", "minLength": 4, "maxLength": 30 },
+        "timeSlot": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "roomInterest": { "type": "string", "maxLength": 80 },
+        "visitorsCount": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 800 },
+        "status": { "type": "string", "enum": ["Pending", "Confirmed", "Completed", "Cancelled"] },
+        "adminNotes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reference", "fullName", "phone", "email", "visitDate", "timeSlot", "roomInterest", "visitorsCount", "notes", "status", "createdAt", "updatedAt"]
+    },
+    "Landmark": {
+      "title": "Landmark",
+      "description": "Nearby college, coaching center, transit stop, or essential landmark.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "enum": ["College", "Coaching", "Transit", "Hospital", "Market", "Other"] },
+        "distance": { "type": "string", "maxLength": 40 },
+        "commuteTime": { "type": "string", "maxLength": 40 },
+        "isPublished": { "type": "boolean" },
+        "displayOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "category", "distance", "commuteTime", "isPublished", "displayOrder", "createdAt", "updatedAt"]
+    },
+    "Testimonial": {
+      "title": "Testimonial",
+      "description": "Verified student or parent review displayed on the homepage.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "role": { "type": "string", "maxLength": 100 },
+        "rating": { "type": "number" },
+        "quote": { "type": "string", "minLength": 10, "maxLength": 600 },
+        "roomType": { "type": "string", "maxLength": 60 },
+        "isPublished": { "type": "boolean" },
+        "displayOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "role", "rating", "quote", "isPublished", "displayOrder", "createdAt", "updatedAt"]
+    },
+    "Faq": {
+      "title": "Faq",
+      "description": "Hostel rule or frequently asked question.",
+      "type": "object",
+      "properties": {
+        "question": { "type": "string", "minLength": 3, "maxLength": 220 },
+        "answer": { "type": "string", "minLength": 3, "maxLength": 1000 },
+        "category": { "type": "string", "enum": ["Rules & Timings", "Fees & Deposit", "Food & Facilities", "Visitors & Safety", "General"] },
+        "isPublished": { "type": "boolean" },
+        "displayOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["question", "answer", "category", "isPublished", "displayOrder", "createdAt", "updatedAt"]
+    },
+    "Notice": {
+      "title": "Notice",
+      "description": "Resident portal announcement notice managed by the admin.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "message": { "type": "string", "minLength": 2, "maxLength": 1200 },
+        "category": { "type": "string", "enum": ["General", "Mess", "Maintenance", "Fee Reminder", "Event"] },
+        "isPinned": { "type": "boolean" },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "message", "category", "isPinned", "isPublished", "createdAt", "updatedAt"]
+    },
+    "Resident": {
+      "title": "Resident",
+      "description": "Resident profile with room allocation and monthly rent status.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "phone": { "type": "string", "maxLength": 20 },
+        "roomNumber": { "type": "string", "maxLength": 30 },
+        "roomType": { "type": "string", "maxLength": 60 },
+        "monthlyRent": { "type": "number" },
+        "dueDate": { "type": "string", "maxLength": 30 },
+        "rentStatus": { "type": "string", "enum": ["Paid", "Due", "Overdue"] },
+        "lastPaidDate": { "type": "string", "maxLength": 30 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "email", "phone", "roomNumber", "roomType", "monthlyRent", "dueDate", "rentStatus", "isActive", "createdAt", "updatedAt"]
+    },
+    "MaintenanceRequest": {
+      "title": "MaintenanceRequest",
+      "description": "Maintenance or complaint ticket submitted by a verified resident.",
+      "type": "object",
+      "properties": {
+        "residentUid": { "type": "string", "maxLength": 128 },
+        "residentEmail": { "type": "string", "maxLength": 180 },
+        "residentName": { "type": "string", "maxLength": 100 },
+        "roomNumber": { "type": "string", "maxLength": 30 },
+        "category": { "type": "string", "enum": ["Electrical", "Plumbing", "Wi-Fi", "Cleaning", "Furniture", "Mess", "Other"] },
+        "priority": { "type": "string", "enum": ["Normal", "Urgent"] },
+        "title": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "description": { "type": "string", "minLength": 5, "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["Open", "In Progress", "Resolved"] },
+        "adminNotes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["residentUid", "residentEmail", "residentName", "roomNumber", "category", "priority", "title", "description", "status", "createdAt", "updatedAt"]
+    },
+    "RentPayment": {
+      "title": "RentPayment",
+      "description": "Monthly rent payment record or verification proof linked to a resident email.",
+      "type": "object",
+      "properties": {
+        "receiptNumber": { "type": "string", "pattern": "^SSR-[A-Z0-9]{4,12}$" },
+        "residentEmail": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "residentName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "roomNumber": { "type": "string", "maxLength": 30 },
+        "billingMonth": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "amount": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["UPI", "Cash", "Bank Transfer", "Card"] },
+        "referenceUtr": { "type": "string", "maxLength": 80 },
+        "paymentDate": { "type": "string", "minLength": 4, "maxLength": 30 },
+        "status": { "type": "string", "enum": ["Verified", "Pending Verification", "Rejected"] },
+        "adminNotes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["receiptNumber", "residentEmail", "residentName", "roomNumber", "billingMonth", "amount", "paymentMethod", "paymentDate", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized admin role records checked by security rules."
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/Room" },
+      "description": "Publicly readable published rooms; full management by authorized admins."
+    },
+    "/facilities/{facilityId}": {
+      "schema": { "$ref": "#/entities/Facility" },
+      "description": "Publicly readable published hostel facilities; managed by admins."
+    },
+    "/gallery/{itemId}": {
+      "schema": { "$ref": "#/entities/GalleryItem" },
+      "description": "Publicly readable published photos and videos; managed by admins."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SiteSettings" },
+      "description": "Public website branding, hero, about, and contact settings (doc id: main)."
+    },
+    "/enquiries/{enquiryId}": {
+      "schema": { "$ref": "#/entities/Enquiry" },
+      "description": "Visitor contact enquiries (public create only; admin-only read/update/delete)."
+    },
+    "/booking_requests/{bookingId}": {
+      "schema": { "$ref": "#/entities/BookingRequest" },
+      "description": "Visitor booking requests (public create only; admin-only read/update/delete)."
+    },
+    "/mess_menu/{dayId}": {
+      "schema": { "$ref": "#/entities/MessMenuDay" },
+      "description": "Publicly readable weekly mess menu; managed by admins."
+    },
+    "/visit_requests/{visitId}": {
+      "schema": { "$ref": "#/entities/VisitRequest" },
+      "description": "Visitor hostel tour bookings (public create only; admin-only read/update/delete)."
+    },
+    "/landmarks/{landmarkId}": {
+      "schema": { "$ref": "#/entities/Landmark" },
+      "description": "Publicly readable nearby landmarks; managed by admins."
+    },
+    "/testimonials/{itemId}": {
+      "schema": { "$ref": "#/entities/Testimonial" },
+      "description": "Publicly readable published testimonials; managed by admins."
+    },
+    "/faqs/{faqId}": {
+      "schema": { "$ref": "#/entities/Faq" },
+      "description": "Publicly readable published rules and FAQs; managed by admins."
+    },
+    "/notices/{noticeId}": {
+      "schema": { "$ref": "#/entities/Notice" },
+      "description": "Resident portal announcements readable by signed-in verified users; managed by admins."
+    },
+    "/residents/{residentId}": {
+      "schema": { "$ref": "#/entities/Resident" },
+      "description": "Resident profile and rent status readable by the matching verified resident or admin."
+    },
+    "/maintenance_requests/{ticketId}": {
+      "schema": { "$ref": "#/entities/MaintenanceRequest" },
+      "description": "Maintenance tickets created by verified residents; readable by ticket owner or admin."
+    },
+    "/rent_payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/RentPayment" },
+      "description": "Rent payment proofs submitted by verified residents (Pending Verification) or verified records managed by admins."
+    }
+  }
+}

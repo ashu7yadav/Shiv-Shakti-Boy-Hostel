@@ -1,0 +1,673 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net — deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedOwner() {
+      return isVerified() && request.auth.token.email == 'ashutosh7yadav@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedOwner() || (
+        isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isSafeUrl(url) {
+      return url is string && url.size() <= 1200 && (
+        url == '' ||
+        url.matches('^https?://.*') ||
+        url.matches('^/api/media/.*') ||
+        url.matches('^/assets/.*') ||
+        url.matches('^/favicon\\.png$')
+      );
+    }
+
+    // --- Entity Validators (called on both create and update) ---
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 180 &&
+        (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120)) &&
+        data.role in ['owner', 'admin'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidRoom(data) {
+      return data.keys().hasAll([
+          'title', 'roomType', 'description', 'price', 'capacity',
+          'totalBeds', 'occupiedBeds', 'availableBeds', 'facilities',
+          'images', 'availability', 'isPublished', 'displayOrder',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'title', 'roomType', 'description', 'price', 'priceLabel',
+          'capacity', 'totalBeds', 'occupiedBeds', 'availableBeds',
+          'facilities', 'images', 'availability',
+          'securityDeposit', 'electricityNote', 'mealsIncluded',
+          'isPublished', 'displayOrder', 'createdAt', 'updatedAt'
+        ]) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+        data.roomType in ['Single Sharing', 'Double Sharing', 'Triple Sharing', 'Four Sharing', 'Custom'] &&
+        data.description is string && data.description.size() <= 1200 &&
+        data.price is number && data.price >= 0 && data.price <= 500000 &&
+        (!('priceLabel' in data) || (data.priceLabel is string && data.priceLabel.size() <= 60)) &&
+        (!('securityDeposit' in data) || (data.securityDeposit is number && data.securityDeposit >= 0 && data.securityDeposit <= 500000)) &&
+        (!('electricityNote' in data) || (data.electricityNote is string && data.electricityNote.size() <= 100)) &&
+        (!('mealsIncluded' in data) || data.mealsIncluded is bool) &&
+        data.capacity is number && data.capacity >= 1 && data.capacity <= 20 &&
+        data.totalBeds is number && data.totalBeds >= 0 && data.totalBeds <= 200 &&
+        data.occupiedBeds is number && data.occupiedBeds >= 0 && data.occupiedBeds <= data.totalBeds &&
+        data.availableBeds is number && data.availableBeds >= 0 && data.availableBeds <= data.totalBeds &&
+        data.facilities is list && data.facilities.size() <= 12 &&
+        (data.facilities.size() == 0 || data.facilities[0] is string) &&
+        data.images is list && data.images.size() <= 8 &&
+        (data.images.size() == 0 || (data.images[0] is string && data.images[0].size() <= 1200)) &&
+        data.availability in ['Ask for availability', 'Available', 'Limited', 'Full'] &&
+        data.isPublished is bool &&
+        data.displayOrder is number && data.displayOrder >= 0 && data.displayOrder <= 1000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidFacility(data) {
+      return data.keys().hasAll([
+          'title', 'description', 'icon', 'imageUrl',
+          'isPublished', 'displayOrder', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'title', 'description', 'icon', 'imageUrl',
+          'isPublished', 'displayOrder', 'createdAt', 'updatedAt'
+        ]) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+        data.description is string && data.description.size() <= 400 &&
+        data.icon is string && data.icon.size() >= 1 && data.icon.size() <= 50 &&
+        isSafeUrl(data.imageUrl) &&
+        data.isPublished is bool &&
+        data.displayOrder is number && data.displayOrder >= 0 && data.displayOrder <= 1000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGalleryItem(data) {
+      return data.keys().hasAll([
+          'title', 'description', 'mediaType', 'mediaUrl', 'thumbnailUrl',
+          'category', 'isPublished', 'displayOrder', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'title', 'description', 'mediaType', 'mediaUrl', 'thumbnailUrl',
+          'category', 'size', 'isPublished', 'displayOrder', 'createdAt', 'updatedAt'
+        ]) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.description is string && data.description.size() <= 500 &&
+        data.mediaType in ['image', 'video'] &&
+        data.mediaUrl is string && data.mediaUrl.size() >= 1 && data.mediaUrl.size() <= 1200 &&
+        isSafeUrl(data.mediaUrl) &&
+        isSafeUrl(data.thumbnailUrl) &&
+        data.category in ['Rooms', 'Common Areas', 'Dining & Food', 'Facilities', 'Hostel Exterior'] &&
+        (!('size' in data) || data.size in ['standard', 'tall', 'wide']) &&
+        data.isPublished is bool &&
+        data.displayOrder is number && data.displayOrder >= 0 && data.displayOrder <= 2000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll(['websiteTitle', 'tagline', 'logoUrl', 'heroHeadingLine1', 'heroSubtitle', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'websiteTitle', 'tagline', 'logoUrl', 'faviconUrl',
+          'heroBadge', 'heroHeadingLine1', 'heroHeadingLine2', 'heroHeadingPrefix3', 'heroHeadingAccent',
+          'heroSubtitle', 'heroImageUrl',
+          'aboutBadge', 'aboutHeading', 'aboutHeadingAccent',
+          'aboutParagraph1', 'aboutParagraph2',
+          'aboutImageMain', 'aboutImageInset1', 'aboutImageInset2', 'aboutChecklist',
+          'facilitySpotlightHeading', 'facilitySpotlightBody', 'facilitySpotlightImage', 'facilitySpotlightList',
+          'phone', 'whatsapp', 'email', 'address', 'visitingHours',
+          'googleMapsUrl', 'googleMapsEmbedUrl',
+          'instagramUrl', 'facebookUrl', 'youtubeUrl',
+          'upiId', 'upiPayeeName', 'upiQrUrl',
+          'seoDescription', 'roomsDemoNote', 'facilitiesDemoNote', 'galleryDemoNote',
+          'updatedAt'
+        ]) &&
+        data.websiteTitle is string && data.websiteTitle.size() >= 1 && data.websiteTitle.size() <= 120 &&
+        data.tagline is string && data.tagline.size() <= 80 &&
+        isSafeUrl(data.logoUrl) &&
+        (!('faviconUrl' in data) || isSafeUrl(data.faviconUrl)) &&
+        (!('heroBadge' in data) || (data.heroBadge is string && data.heroBadge.size() <= 80)) &&
+        data.heroHeadingLine1 is string && data.heroHeadingLine1.size() <= 80 &&
+        (!('heroHeadingLine2' in data) || (data.heroHeadingLine2 is string && data.heroHeadingLine2.size() <= 80)) &&
+        (!('heroHeadingPrefix3' in data) || (data.heroHeadingPrefix3 is string && data.heroHeadingPrefix3.size() <= 40)) &&
+        (!('heroHeadingAccent' in data) || (data.heroHeadingAccent is string && data.heroHeadingAccent.size() <= 60)) &&
+        data.heroSubtitle is string && data.heroSubtitle.size() <= 400 &&
+        (!('heroImageUrl' in data) || isSafeUrl(data.heroImageUrl)) &&
+        (!('aboutBadge' in data) || (data.aboutBadge is string && data.aboutBadge.size() <= 60)) &&
+        (!('aboutHeading' in data) || (data.aboutHeading is string && data.aboutHeading.size() <= 100)) &&
+        (!('aboutHeadingAccent' in data) || (data.aboutHeadingAccent is string && data.aboutHeadingAccent.size() <= 100)) &&
+        (!('aboutParagraph1' in data) || (data.aboutParagraph1 is string && data.aboutParagraph1.size() <= 800)) &&
+        (!('aboutParagraph2' in data) || (data.aboutParagraph2 is string && data.aboutParagraph2.size() <= 800)) &&
+        (!('aboutImageMain' in data) || isSafeUrl(data.aboutImageMain)) &&
+        (!('aboutImageInset1' in data) || isSafeUrl(data.aboutImageInset1)) &&
+        (!('aboutImageInset2' in data) || isSafeUrl(data.aboutImageInset2)) &&
+        (!('aboutChecklist' in data) || (data.aboutChecklist is list && data.aboutChecklist.size() <= 6 && (data.aboutChecklist.size() == 0 || data.aboutChecklist[0] is string))) &&
+        (!('facilitySpotlightHeading' in data) || (data.facilitySpotlightHeading is string && data.facilitySpotlightHeading.size() <= 100)) &&
+        (!('facilitySpotlightBody' in data) || (data.facilitySpotlightBody is string && data.facilitySpotlightBody.size() <= 500)) &&
+        (!('facilitySpotlightImage' in data) || isSafeUrl(data.facilitySpotlightImage)) &&
+        (!('facilitySpotlightList' in data) || (data.facilitySpotlightList is list && data.facilitySpotlightList.size() <= 6 && (data.facilitySpotlightList.size() == 0 || data.facilitySpotlightList[0] is string))) &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+        (!('whatsapp' in data) || (data.whatsapp is string && data.whatsapp.size() <= 40)) &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
+        (!('address' in data) || (data.address is string && data.address.size() <= 400)) &&
+        (!('visitingHours' in data) || (data.visitingHours is string && data.visitingHours.size() <= 160)) &&
+        (!('googleMapsUrl' in data) || isSafeUrl(data.googleMapsUrl)) &&
+        (!('googleMapsEmbedUrl' in data) || isSafeUrl(data.googleMapsEmbedUrl)) &&
+        (!('instagramUrl' in data) || isSafeUrl(data.instagramUrl)) &&
+        (!('facebookUrl' in data) || isSafeUrl(data.facebookUrl)) &&
+        (!('youtubeUrl' in data) || isSafeUrl(data.youtubeUrl)) &&
+        (!('upiId' in data) || (data.upiId is string && data.upiId.size() <= 120)) &&
+        (!('upiPayeeName' in data) || (data.upiPayeeName is string && data.upiPayeeName.size() <= 120)) &&
+        (!('upiQrUrl' in data) || isSafeUrl(data.upiQrUrl)) &&
+        (!('seoDescription' in data) || (data.seoDescription is string && data.seoDescription.size() <= 320)) &&
+        (!('roomsDemoNote' in data) || (data.roomsDemoNote is string && data.roomsDemoNote.size() <= 160)) &&
+        (!('facilitiesDemoNote' in data) || (data.facilitiesDemoNote is string && data.facilitiesDemoNote.size() <= 160)) &&
+        (!('galleryDemoNote' in data) || (data.galleryDemoNote is string && data.galleryDemoNote.size() <= 160)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEnquiry(data) {
+      return data.keys().hasAll([
+          'fullName', 'phone', 'email', 'roomPreference',
+          'moveInDate', 'message', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'fullName', 'phone', 'email', 'roomPreference',
+          'moveInDate', 'message', 'status', 'adminNotes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100 &&
+        data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 20 &&
+        data.phone.matches('^[0-9+\\-\\s()]{7,20}$') &&
+        data.email is string && data.email.size() <= 160 &&
+        data.roomPreference is string && data.roomPreference.size() <= 80 &&
+        data.moveInDate is string && data.moveInDate.size() <= 30 &&
+        data.message is string && data.message.size() <= 1500 &&
+        data.status in ['New', 'Contacted', 'Resolved'] &&
+        (!('adminNotes' in data) || (data.adminNotes is string && data.adminNotes.size() <= 1000)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBookingRequest(data) {
+      return data.keys().hasAll([
+          'reference', 'fullName', 'phone', 'email', 'roomType',
+          'bedsRequired', 'moveInDate', 'duration', 'message',
+          'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'reference', 'fullName', 'phone', 'email', 'roomId', 'roomType',
+          'bedsRequired', 'moveInDate', 'duration', 'message',
+          'status', 'adminNotes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.reference is string && data.reference.matches('^SSBH-[A-Z0-9]{4,12}$') &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100 &&
+        data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 20 &&
+        data.phone.matches('^[0-9+\\-\\s()]{7,20}$') &&
+        data.email is string && data.email.size() <= 160 &&
+        (!('roomId' in data) || (data.roomId is string && data.roomId.size() <= 128)) &&
+        data.roomType is string && data.roomType.size() >= 1 && data.roomType.size() <= 80 &&
+        data.bedsRequired is number && data.bedsRequired >= 1 && data.bedsRequired <= 10 &&
+        data.moveInDate is string && data.moveInDate.size() >= 4 && data.moveInDate.size() <= 30 &&
+        data.duration is string && data.duration.size() <= 60 &&
+        data.message is string && data.message.size() <= 1500 &&
+        data.status in ['Pending', 'Contacted', 'Approved', 'Rejected', 'Completed'] &&
+        (!('adminNotes' in data) || (data.adminNotes is string && data.adminNotes.size() <= 1000)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // Authorized Admin Directory (only admins can read/manage; owner bootstraps)
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isAdmin() || (isVerified() && request.auth.uid == adminUid));
+      allow list: if isAdmin();
+      allow create: if isValidId(adminUid) && isAdmin() && isValidAdminUser(incoming()) &&
+        incoming().uid == adminUid && incoming().createdAt == request.time;
+      allow update: if isValidId(adminUid) && isValidAdminUser(incoming()) && isAdmin() &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'email']);
+      allow delete: if isValidId(adminUid) && isBootstrappedOwner();
+    }
+
+    // Public Rooms — Visitors read published rooms only; Admins manage all
+    match /rooms/{roomId} {
+      allow get: if isValidId(roomId) && (existing().isPublished == true || isAdmin());
+      allow list: if resource.data.isPublished == true || isAdmin();
+      allow create: if isValidId(roomId) && isAdmin() && isValidRoom(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(roomId) && isValidRoom(incoming()) && isAdmin() &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'roomType', 'description', 'price', 'priceLabel',
+          'capacity', 'totalBeds', 'occupiedBeds', 'availableBeds',
+          'facilities', 'images', 'availability',
+          'securityDeposit', 'electricityNote', 'mealsIncluded',
+          'isPublished', 'displayOrder', 'updatedAt'
+        ]);
+      allow delete: if isValidId(roomId) && isAdmin();
+    }
+
+    // Public Facilities — Visitors read published only; Admins manage all
+    match /facilities/{facilityId} {
+      allow get: if isValidId(facilityId) && (existing().isPublished == true || isAdmin());
+      allow list: if resource.data.isPublished == true || isAdmin();
+      allow create: if isValidId(facilityId) && isAdmin() && isValidFacility(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(facilityId) && isValidFacility(incoming()) && isAdmin() &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'description', 'icon', 'imageUrl', 'isPublished', 'displayOrder', 'updatedAt'
+        ]);
+      allow delete: if isValidId(facilityId) && isAdmin();
+    }
+
+    // Public Gallery (Photos & Videos) — Visitors read published only; Admins manage all
+    match /gallery/{itemId} {
+      allow get: if isValidId(itemId) && (existing().isPublished == true || isAdmin());
+      allow list: if resource.data.isPublished == true || isAdmin();
+      allow create: if isValidId(itemId) && isAdmin() && isValidGalleryItem(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(itemId) && isValidGalleryItem(incoming()) && isAdmin() &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'description', 'mediaType', 'mediaUrl', 'thumbnailUrl',
+          'category', 'size', 'isPublished', 'displayOrder', 'updatedAt'
+        ]);
+      allow delete: if isValidId(itemId) && isAdmin();
+    }
+
+    // Public Website Settings (single doc: main)
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'main';
+      allow list: if false;
+      allow create: if isValidId(settingId) && settingId == 'main' && isAdmin() &&
+        isValidSettings(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId) && isValidSettings(incoming()) && settingId == 'main' &&
+        isAdmin() && incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'websiteTitle', 'tagline', 'logoUrl', 'faviconUrl',
+          'heroBadge', 'heroHeadingLine1', 'heroHeadingLine2', 'heroHeadingPrefix3', 'heroHeadingAccent',
+          'heroSubtitle', 'heroImageUrl',
+          'aboutBadge', 'aboutHeading', 'aboutHeadingAccent',
+          'aboutParagraph1', 'aboutParagraph2',
+          'aboutImageMain', 'aboutImageInset1', 'aboutImageInset2', 'aboutChecklist',
+          'facilitySpotlightHeading', 'facilitySpotlightBody', 'facilitySpotlightImage', 'facilitySpotlightList',
+          'phone', 'whatsapp', 'email', 'address', 'visitingHours',
+          'googleMapsUrl', 'googleMapsEmbedUrl',
+          'instagramUrl', 'facebookUrl', 'youtubeUrl',
+          'upiId', 'upiPayeeName', 'upiQrUrl',
+          'seoDescription', 'roomsDemoNote', 'facilitiesDemoNote', 'galleryDemoNote',
+          'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // Private Enquiries — Anyone may submit a strictly validated 'New' enquiry; only Admins may read/manage
+    match /enquiries/{enquiryId} {
+      allow get: if isValidId(enquiryId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(enquiryId) && isValidEnquiry(incoming()) &&
+        incoming().status == 'New' &&
+        !('adminNotes' in incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(enquiryId) && isValidEnquiry(incoming()) && isAdmin() &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNotes', 'updatedAt']);
+      allow delete: if isValidId(enquiryId) && isAdmin();
+    }
+
+    // Private Booking Requests — Anyone may submit a strictly validated 'Pending' request; only Admins may read/manage
+    match /booking_requests/{bookingId} {
+      allow get: if isValidId(bookingId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(bookingId) && isValidBookingRequest(incoming()) &&
+        incoming().status == 'Pending' &&
+        !('adminNotes' in incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(bookingId) && isValidBookingRequest(incoming()) && isAdmin() &&
+        incoming().reference == existing().reference &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNotes', 'updatedAt']);
+      allow delete: if isValidId(bookingId) && isAdmin();
+    }
+
+    // --- Premium Feature Validators ---
+    function isValidMessMenuDay(data) {
+      return data.keys().hasAll(['day', 'breakfast', 'lunch', 'snacks', 'dinner', 'displayOrder', 'updatedAt']) &&
+        data.keys().hasOnly(['day', 'breakfast', 'lunch', 'snacks', 'dinner', 'displayOrder', 'updatedAt']) &&
+        data.day is string && data.day.size() >= 3 && data.day.size() <= 20 &&
+        data.breakfast is string && data.breakfast.size() <= 260 &&
+        data.lunch is string && data.lunch.size() <= 260 &&
+        data.snacks is string && data.snacks.size() <= 260 &&
+        data.dinner is string && data.dinner.size() <= 260 &&
+        data.displayOrder is number && data.displayOrder >= 0 && data.displayOrder <= 10 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVisitRequest(data) {
+      return data.keys().hasAll([
+          'reference', 'fullName', 'phone', 'email', 'visitDate', 'timeSlot',
+          'roomInterest', 'visitorsCount', 'notes', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'reference', 'fullName', 'phone', 'email', 'visitDate', 'timeSlot',
+          'roomInterest', 'visitorsCount', 'notes', 'status', 'adminNotes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.reference is string && data.reference.matches('^SSV-[A-Z0-9]{4,12}$') &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100 &&
+        data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 20 &&
+        data.phone.matches('^[0-9+\\-\\s()]{7,20}$') &&
+        data.email is string && data.email.size() <= 160 &&
+        data.visitDate is string && data.visitDate.size() >= 4 && data.visitDate.size() <= 30 &&
+        data.timeSlot is string && data.timeSlot.size() >= 3 && data.timeSlot.size() <= 40 &&
+        data.roomInterest is string && data.roomInterest.size() <= 80 &&
+        data.visitorsCount is number && data.visitorsCount >= 1 && data.visitorsCount <= 6 &&
+        data.notes is string && data.notes.size() <= 800 &&
+        data.status in ['Pending', 'Confirmed', 'Completed', 'Cancelled'] &&
+        (!('adminNotes' in data) || (data.adminNotes is string && data.adminNotes.size() <= 1000)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLandmark(data) {
+      return data.keys().hasAll(['name', 'category', 'distance', 'commuteTime', 'isPublished', 'displayOrder', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'category', 'distance', 'commuteTime', 'isPublished', 'displayOrder', 'createdAt', 'updatedAt']) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.category in ['College', 'Coaching', 'Transit', 'Hospital', 'Market', 'Other'] &&
+        data.distance is string && data.distance.size() <= 40 &&
+        data.commuteTime is string && data.commuteTime.size() <= 40 &&
+        data.isPublished is bool &&
+        data.displayOrder is number && data.displayOrder >= 0 && data.displayOrder <= 500 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTestimonial(data) {
+      return data.keys().hasAll(['name', 'role', 'rating', 'quote', 'isPublished', 'displayOrder', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'role', 'rating', 'quote', 'roomType', 'isPublished', 'displayOrder', 'createdAt', 'updatedAt']) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+        data.role is string && data.role.size() <= 100 &&
+        data.rating is number && data.rating >= 1 && data.rating <= 5 &&
+        data.quote is string && data.quote.size() >= 10 && data.quote.size() <= 600 &&
+        (!('roomType' in data) || (data.roomType is string && data.roomType.size() <= 60)) &&
+        data.isPublished is bool &&
+        data.displayOrder is number && data.displayOrder >= 0 && data.displayOrder <= 500 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidFaq(data) {
+      return data.keys().hasAll(['question', 'answer', 'category', 'isPublished', 'displayOrder', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['question', 'answer', 'category', 'isPublished', 'displayOrder', 'createdAt', 'updatedAt']) &&
+        data.question is string && data.question.size() >= 3 && data.question.size() <= 220 &&
+        data.answer is string && data.answer.size() >= 3 && data.answer.size() <= 1000 &&
+        data.category in ['Rules & Timings', 'Fees & Deposit', 'Food & Facilities', 'Visitors & Safety', 'General'] &&
+        data.isPublished is bool &&
+        data.displayOrder is number && data.displayOrder >= 0 && data.displayOrder <= 500 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNotice(data) {
+      return data.keys().hasAll(['title', 'message', 'category', 'isPinned', 'isPublished', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['title', 'message', 'category', 'isPinned', 'isPublished', 'createdAt', 'updatedAt']) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+        data.message is string && data.message.size() >= 2 && data.message.size() <= 1200 &&
+        data.category in ['General', 'Mess', 'Maintenance', 'Fee Reminder', 'Event'] &&
+        data.isPinned is bool &&
+        data.isPublished is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidResident(data) {
+      return data.keys().hasAll(['name', 'email', 'phone', 'roomNumber', 'roomType', 'monthlyRent', 'dueDate', 'rentStatus', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'email', 'phone', 'roomNumber', 'roomType', 'monthlyRent', 'dueDate', 'rentStatus', 'lastPaidDate', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 180 &&
+        data.phone is string && data.phone.size() <= 20 &&
+        data.roomNumber is string && data.roomNumber.size() <= 30 &&
+        data.roomType is string && data.roomType.size() <= 60 &&
+        data.monthlyRent is number && data.monthlyRent >= 0 && data.monthlyRent <= 500000 &&
+        data.dueDate is string && data.dueDate.size() <= 30 &&
+        data.rentStatus in ['Paid', 'Due', 'Overdue'] &&
+        (!('lastPaidDate' in data) || (data.lastPaidDate is string && data.lastPaidDate.size() <= 30)) &&
+        data.isActive is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMaintenanceRequest(data) {
+      return data.keys().hasAll([
+          'residentUid', 'residentEmail', 'residentName', 'roomNumber',
+          'category', 'priority', 'title', 'description', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'residentUid', 'residentEmail', 'residentName', 'roomNumber',
+          'category', 'priority', 'title', 'description', 'status', 'adminNotes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.residentUid is string && data.residentUid.size() >= 1 && data.residentUid.size() <= 128 &&
+        data.residentEmail is string && data.residentEmail.size() >= 3 && data.residentEmail.size() <= 180 &&
+        data.residentName is string && data.residentName.size() >= 1 && data.residentName.size() <= 100 &&
+        data.roomNumber is string && data.roomNumber.size() <= 30 &&
+        data.category in ['Electrical', 'Plumbing', 'Wi-Fi', 'Cleaning', 'Furniture', 'Mess', 'Other'] &&
+        data.priority in ['Normal', 'Urgent'] &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 120 &&
+        data.description is string && data.description.size() >= 5 && data.description.size() <= 1000 &&
+        data.status in ['Open', 'In Progress', 'Resolved'] &&
+        (!('adminNotes' in data) || (data.adminNotes is string && data.adminNotes.size() <= 1000)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Premium Collection Rules ---
+
+    // Weekly Mess Menu — Public read; Admin write
+    match /mess_menu/{dayId} {
+      allow get, list: if true;
+      allow create, update: if isValidId(dayId) && isAdmin() && isValidMessMenuDay(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(dayId) && isAdmin();
+    }
+
+    // Visit Requests — Public create (strictly Pending); Admin manage
+    match /visit_requests/{visitId} {
+      allow get: if isValidId(visitId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(visitId) && isValidVisitRequest(incoming()) &&
+        incoming().status == 'Pending' &&
+        !('adminNotes' in incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(visitId) && isValidVisitRequest(incoming()) && isAdmin() &&
+        incoming().reference == existing().reference &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNotes', 'updatedAt']);
+      allow delete: if isValidId(visitId) && isAdmin();
+    }
+
+    // Nearby Landmarks — Public read published; Admin manage
+    match /landmarks/{landmarkId} {
+      allow get: if isValidId(landmarkId) && (existing().isPublished == true || isAdmin());
+      allow list: if resource.data.isPublished == true || isAdmin();
+      allow create: if isValidId(landmarkId) && isAdmin() && isValidLandmark(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(landmarkId) && isValidLandmark(incoming()) && isAdmin() &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'distance', 'commuteTime', 'isPublished', 'displayOrder', 'updatedAt']);
+      allow delete: if isValidId(landmarkId) && isAdmin();
+    }
+
+    // Testimonials — Public read published; Admin manage
+    match /testimonials/{itemId} {
+      allow get: if isValidId(itemId) && (existing().isPublished == true || isAdmin());
+      allow list: if resource.data.isPublished == true || isAdmin();
+      allow create: if isValidId(itemId) && isAdmin() && isValidTestimonial(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(itemId) && isValidTestimonial(incoming()) && isAdmin() &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'rating', 'quote', 'roomType', 'isPublished', 'displayOrder', 'updatedAt']);
+      allow delete: if isValidId(itemId) && isAdmin();
+    }
+
+    // Rules & FAQ — Public read published; Admin manage
+    match /faqs/{faqId} {
+      allow get: if isValidId(faqId) && (existing().isPublished == true || isAdmin());
+      allow list: if resource.data.isPublished == true || isAdmin();
+      allow create: if isValidId(faqId) && isAdmin() && isValidFaq(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(faqId) && isValidFaq(incoming()) && isAdmin() &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['question', 'answer', 'category', 'isPublished', 'displayOrder', 'updatedAt']);
+      allow delete: if isValidId(faqId) && isAdmin();
+    }
+
+    // Resident Notice Board — Verified signed-in users read published; Admin manage
+    match /notices/{noticeId} {
+      allow get: if isValidId(noticeId) && ((isVerified() && existing().isPublished == true) || isAdmin());
+      allow list: if (isVerified() && resource.data.isPublished == true) || isAdmin();
+      allow create: if isValidId(noticeId) && isAdmin() && isValidNotice(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(noticeId) && isValidNotice(incoming()) && isAdmin() &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'message', 'category', 'isPinned', 'isPublished', 'updatedAt']);
+      allow delete: if isValidId(noticeId) && isAdmin();
+    }
+
+    // Resident Profiles — Matching verified resident or Admin reads; Admin manages
+    match /residents/{residentId} {
+      allow get: if isValidId(residentId) && (isAdmin() || (isVerified() && existing().email == request.auth.token.email.lower()));
+      allow list: if isAdmin() || (isVerified() && resource.data.email == request.auth.token.email.lower());
+      allow create: if isValidId(residentId) && isAdmin() && isValidResident(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(residentId) && isValidResident(incoming()) && isAdmin() &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'email', 'phone', 'roomNumber', 'roomType',
+          'monthlyRent', 'dueDate', 'rentStatus', 'lastPaidDate', 'isActive', 'updatedAt'
+        ]);
+      allow delete: if isValidId(residentId) && isAdmin();
+    }
+
+    // Maintenance Requests — Verified resident creates & reads own tickets; Admin manages all
+    match /maintenance_requests/{ticketId} {
+      allow get: if isValidId(ticketId) && (isAdmin() || (isVerified() && existing().residentUid == request.auth.uid));
+      allow list: if isAdmin() || (isVerified() && resource.data.residentUid == request.auth.uid);
+      allow create: if isValidId(ticketId) && isVerified() && isValidMaintenanceRequest(incoming()) &&
+        incoming().residentUid == request.auth.uid &&
+        incoming().residentEmail == request.auth.token.email.lower() &&
+        incoming().status == 'Open' &&
+        !('adminNotes' in incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(ticketId) && isValidMaintenanceRequest(incoming()) && isAdmin() &&
+        incoming().residentUid == existing().residentUid &&
+        incoming().residentEmail == existing().residentEmail &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNotes', 'updatedAt']);
+      allow delete: if isValidId(ticketId) && isAdmin();
+    }
+
+    // Rent Payments & Receipts — Resident submits Pending proof & reads own; Admin records/verifies/manages all
+    function isValidRentPayment(data) {
+      return data.keys().hasAll([
+          'receiptNumber', 'residentEmail', 'residentName', 'roomNumber',
+          'billingMonth', 'amount', 'paymentMethod', 'paymentDate', 'status',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'receiptNumber', 'residentEmail', 'residentName', 'roomNumber',
+          'billingMonth', 'amount', 'paymentMethod', 'referenceUtr', 'paymentDate',
+          'status', 'adminNotes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.receiptNumber is string && data.receiptNumber.matches('^SSR-[A-Z0-9]{4,12}$') &&
+        data.residentEmail is string && data.residentEmail.size() >= 3 && data.residentEmail.size() <= 180 &&
+        data.residentName is string && data.residentName.size() >= 1 && data.residentName.size() <= 100 &&
+        data.roomNumber is string && data.roomNumber.size() <= 30 &&
+        data.billingMonth is string && data.billingMonth.size() >= 3 && data.billingMonth.size() <= 40 &&
+        data.amount is number && data.amount > 0 && data.amount <= 500000 &&
+        data.paymentMethod in ['UPI', 'Cash', 'Bank Transfer', 'Card'] &&
+        (!('referenceUtr' in data) || (data.referenceUtr is string && data.referenceUtr.size() <= 80)) &&
+        data.paymentDate is string && data.paymentDate.size() >= 4 && data.paymentDate.size() <= 30 &&
+        data.status in ['Verified', 'Pending Verification', 'Rejected'] &&
+        (!('adminNotes' in data) || (data.adminNotes is string && data.adminNotes.size() <= 1000)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    match /rent_payments/{paymentId} {
+      allow get: if isValidId(paymentId) && (isAdmin() || (isVerified() && existing().residentEmail == request.auth.token.email.lower()));
+      allow list: if isAdmin() || (isVerified() && resource.data.residentEmail == request.auth.token.email.lower());
+      allow create: if isValidId(paymentId) && isValidRentPayment(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isVerified() &&
+            incoming().residentEmail == request.auth.token.email.lower() &&
+            incoming().status == 'Pending Verification' &&
+            !('adminNotes' in incoming())
+          )
+        );
+      allow update: if isValidId(paymentId) && isValidRentPayment(incoming()) && isAdmin() &&
+        incoming().receiptNumber == existing().receiptNumber &&
+        incoming().residentEmail == existing().residentEmail &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'adminNotes', 'paymentDate', 'referenceUtr',
+          'paymentMethod', 'amount', 'billingMonth', 'updatedAt'
+        ]);
+      allow delete: if isValidId(paymentId) && isAdmin();
+    }
+  }
+}

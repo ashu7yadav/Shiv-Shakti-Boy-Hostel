@@ -1,0 +1,94 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-serif: "Playfair Display", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --color-obsidian: #140E0C;
+  --color-navy: #231815;
+  --color-navy-light: #2F201B;
+  --color-saffron: #B8512A;
+  --color-saffron-hover: #C96036;
+  --color-gold: #D8B98B;
+  --color-muted: #C9BEB3;
+}
+
+@layer base {
+  html {
+    background-color: #140E0C;
+    color: #F7F2EC;
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    overflow-x: hidden;
+    background-color: #140E0C;
+    color: #F7F2EC;
+  }
+
+  h1, h2, h3.font-serif {
+    font-family: var(--font-serif);
+    text-wrap: balance;
+  }
+}
+
+.glow-orange-btn {
+  box-shadow: 0 8px 26px -6px rgba(184, 81, 42, 0.45);
+}
+
+.glow-orange-btn:hover {
+  box-shadow: 0 12px 32px -4px rgba(201, 96, 54, 0.58);
+}
+
+.section-divider {
+  height: 1px;
+  width: 140px;
+  margin-left: auto;
+  margin-right: auto;
+  background: linear-gradient(90deg, transparent 0%, rgba(216, 185, 139, 0.5) 50%, transparent 100%);
+}
+
+.hero-text-glow {
+  text-shadow: 0 2px 28px rgba(201, 96, 54, 0.32);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .printable-receipt,
+  .printable-receipt * {
+    visibility: visible;
+  }
+  .printable-receipt {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 32px !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    background: #FFFFFF !important;
+    color: #111827 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Shiv Shakti Boys Hostel",
+  "description": "Premium boys hostel and PG accommodation website with rooms, facilities, photo & video gallery, online booking enquiries, and a full Admin CMS dashboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
