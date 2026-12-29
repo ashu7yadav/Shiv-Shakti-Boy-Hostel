@@ -29,6 +29,16 @@ function isInEmbeddedFrame(): boolean {
 }
 
 export async function signInWithGoogle(): Promise<'signed-in' | 'redirecting'> {
+  const popupUnavailable =
+    typeof window !== 'undefined' && typeof window.open !== 'function';
+  if (popupUnavailable) {
+    if (!isInEmbeddedFrame()) {
+      await signInWithRedirect(auth, googleProvider);
+      return 'redirecting';
+    }
+    throw new TypeError('window.open is not a function');
+  }
+
   try {
     await signInWithPopup(auth, googleProvider);
     return 'signed-in';

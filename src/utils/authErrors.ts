@@ -18,16 +18,26 @@ export function extractFirebaseAuthCode(error: unknown): string {
   return match ? match[1].toLowerCase() : '';
 }
 
+export function isPopupUnavailableError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error ?? '');
+  return /window\.open is not a function|open is not a function/i.test(message);
+}
+
 export function shouldFallbackToRedirect(error: unknown, isEmbeddedFrame: boolean): boolean {
   if (isEmbeddedFrame) return false;
   const code = extractFirebaseAuthCode(error);
   return (
     code === 'auth/popup-blocked' ||
-    code === 'auth/operation-not-supported-in-this-environment'
+    code === 'auth/operation-not-supported-in-this-environment' ||
+    isPopupUnavailableError(error)
   );
 }
 
 export function formatAuthErrorMessage(error: unknown, hostname?: string): string {
+  if (isPopupUnavailableError(error)) {
+    return 'Pop-up sign-in is disabled in this browser view. Open the site directly in Chrome/Safari or use the redirect sign-in option below.';
+  }
+
   const code = extractFirebaseAuthCode(error);
   const safeHost = (hostname || '').trim();
 
