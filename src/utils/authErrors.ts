@@ -63,3 +63,21 @@ export function formatAuthErrorMessage(error: unknown, hostname?: string): strin
       return 'Sign-in could not be completed. Please try again.';
   }
 }
+
+export const REDIRECT_PENDING_KEY = 'ssbh_google_redirect_pending';
+
+export function resolveRedirectOutcomeMessage(params: {
+  hasUser: boolean;
+  hadPendingRedirect: boolean;
+  error: unknown;
+  hostname?: string;
+}): string {
+  if (params.hasUser) return '';
+  if (params.error) {
+    return formatAuthErrorMessage(params.error, params.hostname);
+  }
+  if (params.hadPendingRedirect) {
+    return 'Google redirect sign-in returned without saving your session (often caused by browser cookie or tracking protection). Please allow pop-ups for this site and use "Sign in with Google", or temporarily allow third-party cookies / disable Shields for firebaseapp.com.';
+  }
+  return '';
+}

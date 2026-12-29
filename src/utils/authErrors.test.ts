@@ -5,6 +5,7 @@ import {
   isPopupUnavailableError,
   shouldFallbackToRedirect,
   formatAuthErrorMessage,
+  resolveRedirectOutcomeMessage,
 } from './authErrors';
 
 test('extractFirebaseAuthCode reads code property and parenthesized message strings', () => {
@@ -64,5 +65,33 @@ test('formatAuthErrorMessage produces clear user guidance for common Vercel auth
   assert.match(
     formatAuthErrorMessage({ code: 'auth/network-request-failed' }),
     /internet connection/i
+  );
+});
+
+test('resolveRedirectOutcomeMessage detects silent dropped redirect sessions', () => {
+  assert.equal(
+    resolveRedirectOutcomeMessage({ hasUser: true, hadPendingRedirect: true, error: null }),
+    ''
+  );
+  assert.equal(
+    resolveRedirectOutcomeMessage({ hasUser: false, hadPendingRedirect: false, error: null }),
+    ''
+  );
+  assert.match(
+    resolveRedirectOutcomeMessage({
+      hasUser: false,
+      hadPendingRedirect: true,
+      error: null,
+    }),
+    /returned without saving your session/i
+  );
+  assert.match(
+    resolveRedirectOutcomeMessage({
+      hasUser: false,
+      hadPendingRedirect: true,
+      error: { code: 'auth/unauthorized-domain' },
+      hostname: 'shiv-shakti-boy-hostel.vercel.app',
+    }),
+    /shiv-shakti-boy-hostel\.vercel\.app/i
   );
 });

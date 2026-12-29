@@ -1,14 +1,17 @@
 import { initializeApp } from 'firebase/app';
 import {
+  browserLocalPersistence,
   getAuth,
   getRedirectResult,
   GoogleAuthProvider,
+  setPersistence,
   signInWithPopup,
   signInWithRedirect,
+  type User,
 } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
-import { shouldFallbackToRedirect } from '../utils/authErrors';
+import { REDIRECT_PENDING_KEY, shouldFallbackToRedirect } from '../utils/authErrors';
 
 const app = initializeApp(firebaseConfig);
 
@@ -17,6 +20,12 @@ export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+// Ensure sessions persist across tabs/reloads when browser storage is permitted
+const persistenceReady =
+  typeof window !== 'undefined'
+    ? setPersistence(auth, browserLocalPersistence).catch(() => undefined)
+    : Promise.resolve();
 
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'ashutosh7yadav@gmail.com';
 
@@ -28,11 +37,32 @@ function isInEmbeddedFrame(): boolean {
   }
 }
 
+function markPendingRedirect(): void {
+  try {
+    window.sessionStorage.setItem(REDIRECT_PENDING_KEY, '1');
+  } catch {
+    // Ignore storage quota/privacy mode errors
+  }
+}
+
+function readAndClearPendingRedirect(): boolean {
+  try {
+    const flag = window.sessionStorage.getItem(REDIRECT_PENDING_KEY) === '1';
+    window.sessionStorage.removeItem(REDIRECT_PENDING_KEY);
+    return flag;
+  } catch {
+    return false;
+  }
+}
+
 export async function signInWithGoogle(): Promise<'signed-in' | 'redirecting'> {
+  await persistenceReady;
+
   const popupUnavailable =
     typeof window !== 'undefined' && typeof window.open !== 'function';
   if (popupUnavailable) {
     if (!isInEmbeddedFrame()) {
+      markPendingRedirect();
       await signInWithRedirect(auth, googleProvider);
       return 'redirecting';
     }
@@ -41,9 +71,11 @@ export async function signInWithGoogle(): Promise<'signed-in' | 'redirecting'> {
 
   try {
     await signInWithPopup(auth, googleProvider);
+    readAndClearPendingRedirect();
     return 'signed-in';
   } catch (error) {
     if (shouldFallbackToRedirect(error, isInEmbeddedFrame())) {
+      markPendingRedirect();
       await signInWithRedirect(auth, googleProvider);
       return 'redirecting';
     }
@@ -52,16 +84,41 @@ export async function signInWithGoogle(): Promise<'signed-in' | 'redirecting'> {
 }
 
 export async function signInWithGoogleRedirect(): Promise<void> {
+  await persistenceReady;
+  markPendingRedirect();
   await signInWithRedirect(auth, googleProvider);
 }
 
-export async function consumeGoogleRedirectError(): Promise<unknown | null> {
-  try {
-    await getRedirectResult(auth);
-    return null;
-  } catch (error) {
-    return error;
+export interface RedirectCheckResult {
+  user: User | null;
+  error: unknown | null;
+  hadPendingRedirect: boolean;
+}
+
+let pendingRedirectPromise: Promise<RedirectCheckResult> | null = null;
+
+export function consumeGoogleRedirectResult(): Promise<RedirectCheckResult> {
+  if (!pendingRedirectPromise) {
+    pendingRedirectPromise = (async () => {
+      await persistenceReady;
+      const hadPendingRedirect = readAndClearPendingRedirect();
+      try {
+        const credential = await getRedirectResult(auth);
+        return {
+          user: credential?.user ?? null,
+          error: null,
+          hadPendingRedirect,
+        };
+      } catch (error) {
+        return {
+          user: null,
+          error,
+          hadPendingRedirect,
+        };
+      }
+    })();
   }
+  return pendingRedirectPromise;
 }
 
 export enum OperationType {

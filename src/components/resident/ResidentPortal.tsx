@@ -20,11 +20,11 @@ import {
 import { DEFAULT_SETTINGS } from '../../data/defaults';
 import {
   auth,
-  consumeGoogleRedirectError,
+  consumeGoogleRedirectResult,
   signInWithGoogle,
   signInWithGoogleRedirect,
 } from '../../lib/firebase';
-import { formatAuthErrorMessage } from '../../utils/authErrors';
+import { formatAuthErrorMessage, resolveRedirectOutcomeMessage } from '../../utils/authErrors';
 import {
   fetchResidentPortalData,
   submitMaintenanceRequest,
@@ -133,7 +133,11 @@ export function ResidentPortal({
   );
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (nextUser) => {
+    let active = true;
+    let redirectSettled = false;
+
+    const handleUserSession = async (nextUser: User | null) => {
+      if (!active) return;
       setUser(nextUser);
       if (nextUser && nextUser.emailVerified && nextUser.email) {
         await loadPortalData(nextUser.uid, nextUser.email);
@@ -142,22 +146,40 @@ export function ResidentPortal({
         setNotices([]);
         setTickets([]);
       }
-      setAuthReady(true);
-    });
-    return unsub;
-  }, [loadPortalData]);
+      if (active && (nextUser || redirectSettled)) {
+        setAuthReady(true);
+      }
+    };
 
-  useEffect(() => {
-    let active = true;
-    consumeGoogleRedirectError().then((err) => {
-      if (active && err) {
-        setAuthError(formatAuthErrorMessage(err, window.location.hostname));
+    const unsub = onAuthStateChanged(auth, (nextUser) => {
+      void handleUserSession(nextUser);
+    });
+
+    consumeGoogleRedirectResult().then(async (result) => {
+      if (!active) return;
+      redirectSettled = true;
+      const effectiveUser = result.user ?? auth.currentUser;
+      const message = resolveRedirectOutcomeMessage({
+        hasUser: Boolean(effectiveUser),
+        hadPendingRedirect: result.hadPendingRedirect,
+        error: result.error,
+        hostname: window.location.hostname,
+      });
+      if (message) {
+        setAuthError(message);
+      }
+      if (result.user) {
+        await handleUserSession(result.user);
+      } else if (active) {
+        setAuthReady(true);
       }
     });
+
     return () => {
       active = false;
+      unsub();
     };
-  }, []);
+  }, [loadPortalData]);
 
   const handleSignIn = async () => {
     setAuthError('');

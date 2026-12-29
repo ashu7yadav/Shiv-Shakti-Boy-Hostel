@@ -31,11 +31,11 @@ import {
 import {
   auth,
   BOOTSTRAPPED_ADMIN_EMAIL,
-  consumeGoogleRedirectError,
+  consumeGoogleRedirectResult,
   signInWithGoogle,
   signInWithGoogleRedirect,
 } from '../../lib/firebase';
-import { formatAuthErrorMessage } from '../../utils/authErrors';
+import { formatAuthErrorMessage, resolveRedirectOutcomeMessage } from '../../utils/authErrors';
 import {
   checkIsAuthorizedAdmin,
   fetchAllAdminData,
@@ -183,11 +183,17 @@ export function AdminDashboard({
   }, [onNotify, onSiteDataChanged]);
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (nextUser) => {
+    let active = true;
+    let redirectSettled = false;
+
+    const handleUserSession = async (nextUser: User | null) => {
+      if (!active) return;
       setUser(nextUser);
       if (nextUser && nextUser.emailVerified) {
-        const isOwner = nextUser.email === BOOTSTRAPPED_ADMIN_EMAIL;
+        const isOwner =
+          nextUser.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
         const inAdmins = isOwner ? true : await checkIsAuthorizedAdmin(nextUser.uid);
+        if (!active) return;
         setIsAuthorized(inAdmins);
         if (inAdmins) {
           await loadAdminData();
@@ -195,22 +201,40 @@ export function AdminDashboard({
       } else {
         setIsAuthorized(false);
       }
-      setAuthReady(true);
-    });
-    return unsub;
-  }, [loadAdminData]);
+      if (active && (nextUser || redirectSettled)) {
+        setAuthReady(true);
+      }
+    };
 
-  useEffect(() => {
-    let active = true;
-    consumeGoogleRedirectError().then((err) => {
-      if (active && err) {
-        setAuthError(formatAuthErrorMessage(err, window.location.hostname));
+    const unsub = onAuthStateChanged(auth, (nextUser) => {
+      void handleUserSession(nextUser);
+    });
+
+    consumeGoogleRedirectResult().then(async (result) => {
+      if (!active) return;
+      redirectSettled = true;
+      const effectiveUser = result.user ?? auth.currentUser;
+      const message = resolveRedirectOutcomeMessage({
+        hasUser: Boolean(effectiveUser),
+        hadPendingRedirect: result.hadPendingRedirect,
+        error: result.error,
+        hostname: window.location.hostname,
+      });
+      if (message) {
+        setAuthError(message);
+      }
+      if (result.user) {
+        await handleUserSession(result.user);
+      } else if (active) {
+        setAuthReady(true);
       }
     });
+
     return () => {
       active = false;
+      unsub();
     };
-  }, []);
+  }, [loadAdminData]);
 
   const handleGoogleSignIn = async () => {
     setAuthError('');
