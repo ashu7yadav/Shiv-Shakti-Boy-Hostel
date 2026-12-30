@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import {
   ArrowLeft,
@@ -8,12 +8,16 @@ import {
   CalendarCheck,
   Database,
   ExternalLink,
+  Eye,
+  EyeOff,
   Film,
   HelpCircle,
   Image as ImageIcon,
   Info,
   LayoutDashboard,
+  Lock,
   LogOut,
+  MailCheck,
   MapPin,
   Menu,
   MessageSquare,
@@ -32,6 +36,10 @@ import {
   auth,
   BOOTSTRAPPED_ADMIN_EMAIL,
   consumeGoogleRedirectResult,
+  refreshCurrentUser,
+  sendAdminPasswordReset,
+  sendVerificationToCurrentUser,
+  signInWithAdminPassword,
   signInWithGoogle,
   signInWithGoogleRedirect,
 } from '../../lib/firebase';
@@ -133,6 +141,12 @@ export function AdminDashboard({
   const [isAuthorized, setIsAuthorized] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
   const [authError, setAuthError] = useState('');
+  const [authNotice, setAuthNotice] = useState('');
+  const [adminEmail, setAdminEmail] = useState(BOOTSTRAPPED_ADMIN_EMAIL);
+  const [adminPassword, setAdminPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [sendingVerification, setSendingVerification] = useState(false);
+  const [checkingVerification, setCheckingVerification] = useState(false);
 
   const [tab, setTab] = useState<AdminTab>('overview');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -236,8 +250,50 @@ export function AdminDashboard({
     };
   }, [loadAdminData]);
 
+  const handlePasswordSignIn = async (e: FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    setAuthNotice('');
+    if (!adminEmail.trim()) {
+      setAuthError('Please enter your admin email address.');
+      return;
+    }
+    if (!adminPassword) {
+      setAuthError('Please enter your admin password.');
+      return;
+    }
+    setSigningIn(true);
+    try {
+      await signInWithAdminPassword(adminEmail, adminPassword);
+      setAdminPassword('');
+    } catch (err) {
+      setAuthError(formatAuthErrorMessage(err, window.location.hostname));
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  const handlePasswordReset = async () => {
+    setAuthError('');
+    setAuthNotice('');
+    if (!adminEmail.trim()) {
+      setAuthError('Enter your admin email above first, then click "Forgot password?".');
+      return;
+    }
+    setSigningIn(true);
+    try {
+      await sendAdminPasswordReset(adminEmail);
+      setAuthNotice(`Password reset link sent to ${adminEmail.trim()}. Check your inbox.`);
+    } catch (err) {
+      setAuthError(formatAuthErrorMessage(err, window.location.hostname));
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
   const handleGoogleSignIn = async () => {
     setAuthError('');
+    setAuthNotice('');
     setSigningIn(true);
     try {
       const result = await signInWithGoogle();
@@ -252,12 +308,52 @@ export function AdminDashboard({
 
   const handleGoogleRedirectSignIn = async () => {
     setAuthError('');
+    setAuthNotice('');
     setSigningIn(true);
     try {
       await signInWithGoogleRedirect();
     } catch (err) {
       setAuthError(formatAuthErrorMessage(err, window.location.hostname));
       setSigningIn(false);
+    }
+  };
+
+  const handleSendVerification = async () => {
+    setAuthError('');
+    setAuthNotice('');
+    setSendingVerification(true);
+    try {
+      await sendVerificationToCurrentUser();
+      setAuthNotice('Verification email sent! Click the link in your inbox, then press "I\'ve Verified — Check Again".');
+    } catch (err) {
+      setAuthError(formatAuthErrorMessage(err, window.location.hostname));
+    } finally {
+      setSendingVerification(false);
+    }
+  };
+
+  const handleCheckVerification = async () => {
+    setAuthError('');
+    setAuthNotice('');
+    setCheckingVerification(true);
+    try {
+      const refreshed = await refreshCurrentUser();
+      if (refreshed && refreshed.emailVerified) {
+        setUser(refreshed);
+        const isOwner =
+          refreshed.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
+        const inAdmins = isOwner ? true : await checkIsAuthorizedAdmin(refreshed.uid);
+        setIsAuthorized(inAdmins);
+        if (inAdmins) {
+          await loadAdminData();
+        }
+      } else {
+        setAuthError('Email is still not verified yet. Click the link sent to your inbox and try again.');
+      }
+    } catch (err) {
+      setAuthError(formatAuthErrorMessage(err, window.location.hostname));
+    } finally {
+      setCheckingVerification(false);
     }
   };
 
@@ -311,30 +407,111 @@ export function AdminDashboard({
           <h1 className="font-serif text-2xl sm:text-3xl font-bold text-white mb-2">
             Hostel Owner Sign In
           </h1>
-          <p className="text-sm text-[#C9BEB3] mb-7 leading-relaxed">
-            Manage rooms, pricing, photos, videos, facilities, enquiries, and booking requests securely.
+          <p className="text-sm text-[#C9BEB3] mb-6 leading-relaxed">
+            Sign in with your admin password to manage rooms, pricing, photos, videos, enquiries, and bookings on any device.
           </p>
 
           {authError && (
-            <p className="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-xl p-3 mb-4">
+            <p className="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-xl p-3 mb-4 text-left leading-relaxed">
               {authError}
             </p>
           )}
+
+          {authNotice && (
+            <p className="text-xs text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3 mb-4 text-left leading-relaxed">
+              {authNotice}
+            </p>
+          )}
+
+          <form onSubmit={handlePasswordSignIn} className="text-left space-y-3.5 mb-5">
+            <div>
+              <label
+                htmlFor="admin-email"
+                className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-[#D8B98B] mb-1.5"
+              >
+                Admin Email
+              </label>
+              <input
+                id="admin-email"
+                type="email"
+                autoComplete="username"
+                required
+                value={adminEmail}
+                onChange={(e) => setAdminEmail(e.target.value)}
+                placeholder="owner@example.com"
+                className="w-full px-4 py-3 rounded-xl bg-[#140E0C] border border-white/15 focus:border-[#D8B98B]/60 focus:outline-none text-sm text-white placeholder:text-[#8E8276]"
+              />
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label
+                  htmlFor="admin-password"
+                  className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#D8B98B]"
+                >
+                  Password
+                </label>
+                <button
+                  type="button"
+                  disabled={signingIn}
+                  onClick={handlePasswordReset}
+                  className="text-[11px] text-[#C9BEB3] hover:text-[#D8B98B] transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  Forgot password?
+                </button>
+              </div>
+              <div className="relative">
+                <input
+                  id="admin-password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  required
+                  value={adminPassword}
+                  onChange={(e) => setAdminPassword(e.target.value)}
+                  placeholder="Enter admin password"
+                  className="w-full pl-4 pr-11 py-3 rounded-xl bg-[#140E0C] border border-white/15 focus:border-[#D8B98B]/60 focus:outline-none text-sm text-white placeholder:text-[#8E8276]"
+                />
+                <button
+                  type="button"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#C9BEB3] hover:text-white cursor-pointer"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={signingIn}
+              className="w-full py-3.5 px-6 rounded-full bg-[#B8512A] hover:bg-[#C96036] disabled:opacity-60 text-white text-sm font-semibold glow-orange-btn transition-all cursor-pointer inline-flex items-center justify-center gap-2"
+            >
+              <Lock className="w-4 h-4" aria-hidden="true" />
+              {signingIn ? 'Signing In...' : 'Sign in with Password'}
+            </button>
+          </form>
+
+          <div className="flex items-center gap-3 mb-4">
+            <span className="h-px flex-1 bg-white/10" />
+            <span className="text-[11px] uppercase tracking-[0.16em] text-[#9E9185]">or</span>
+            <span className="h-px flex-1 bg-white/10" />
+          </div>
 
           <button
             type="button"
             disabled={signingIn}
             onClick={handleGoogleSignIn}
-            className="w-full py-3.5 px-6 rounded-full bg-[#B8512A] hover:bg-[#C96036] disabled:opacity-60 text-white text-sm font-semibold glow-orange-btn transition-all cursor-pointer mb-3"
+            className="w-full py-3 px-6 rounded-full bg-[#1C1411] hover:bg-[#2F201B] border border-white/15 disabled:opacity-60 text-white text-sm font-medium transition-all cursor-pointer mb-2.5"
           >
-            {signingIn ? 'Opening Sign In...' : 'Sign in with Google'}
+            Sign in with Google
           </button>
 
           <button
             type="button"
             disabled={signingIn}
             onClick={handleGoogleRedirectSignIn}
-            className="block w-full py-2 text-xs text-[#D8B98B] hover:text-white disabled:opacity-60 transition-colors cursor-pointer mb-3"
+            className="block w-full py-1.5 text-xs text-[#D8B98B] hover:text-white disabled:opacity-60 transition-colors cursor-pointer mb-3"
           >
             Popup blocked? Sign in with redirect instead
           </button>
@@ -347,6 +524,58 @@ export function AdminDashboard({
             <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
             Back to Public Website
           </button>
+        </div>
+      </div>
+    );
+  }
+
+  // --- Email Verification Gate (for newly created Email/Password accounts) ---
+  if (!user.emailVerified) {
+    return (
+      <div className="min-h-screen bg-[#140E0C] flex items-center justify-center p-5">
+        <div className="w-full max-w-md bg-[#231815] border border-[#D8B98B]/30 rounded-3xl p-8 text-center">
+          <MailCheck className="w-12 h-12 text-[#D8B98B] mx-auto mb-4" />
+          <h1 className="font-serif text-2xl font-bold text-white mb-2">Verify Your Email</h1>
+          <p className="text-sm text-[#C9BEB3] mb-5 leading-relaxed">
+            Signed in as <span className="text-white">{user.email}</span>. For security, please verify your email address once before accessing hostel records.
+          </p>
+
+          {authError && (
+            <p className="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-xl p-3 mb-4 text-left leading-relaxed">
+              {authError}
+            </p>
+          )}
+          {authNotice && (
+            <p className="text-xs text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3 mb-4 text-left leading-relaxed">
+              {authNotice}
+            </p>
+          )}
+
+          <div className="flex flex-col gap-3">
+            <button
+              type="button"
+              disabled={sendingVerification}
+              onClick={handleSendVerification}
+              className="w-full py-3 rounded-full bg-[#B8512A] hover:bg-[#C96036] disabled:opacity-60 text-white text-sm font-semibold cursor-pointer"
+            >
+              {sendingVerification ? 'Sending...' : 'Send Verification Email'}
+            </button>
+            <button
+              type="button"
+              disabled={checkingVerification}
+              onClick={handleCheckVerification}
+              className="w-full py-3 rounded-full bg-[#1C1411] hover:bg-[#2F201B] border border-white/15 disabled:opacity-60 text-white text-sm font-medium cursor-pointer"
+            >
+              {checkingVerification ? 'Checking...' : "I've Verified — Check Again"}
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="text-xs text-[#C9BEB3] hover:text-white cursor-pointer"
+            >
+              Sign Out &amp; Switch Account
+            </button>
+          </div>
         </div>
       </div>
     );

@@ -62,7 +62,17 @@ export function formatAuthErrorMessage(error: unknown, hostname?: string): strin
     case 'auth/operation-not-supported-in-this-environment':
       return 'Popup sign-in is not supported in this browser view. Please open the site in Chrome/Safari or use redirect sign-in below.';
     case 'auth/network-request-failed':
-      return 'Network error while connecting to Google Sign-In. Please check your internet connection and try again.';
+      return 'Network error while connecting to Firebase Authentication. Please check your internet connection and try again.';
+    case 'auth/operation-not-allowed':
+      return 'Password sign-in is not enabled yet. Enable Email/Password in Firebase Console → Authentication → Sign-in method.';
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return 'Incorrect email or password. If you have not created your password login yet, add your account in Firebase Console → Authentication → Users.';
+    case 'auth/invalid-email':
+      return 'Please enter a valid email address.';
+    case 'auth/too-many-requests':
+      return 'Too many unsuccessful sign-in attempts. Please wait a few minutes or use "Forgot password?" to reset it.';
     default:
       if (error instanceof Error && error.message.trim()) {
         return error.message;

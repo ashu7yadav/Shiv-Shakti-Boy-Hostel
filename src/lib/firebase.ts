@@ -4,7 +4,10 @@ import {
   getAuth,
   getRedirectResult,
   GoogleAuthProvider,
+  sendEmailVerification,
+  sendPasswordResetEmail,
   setPersistence,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signInWithRedirect,
   type User,
@@ -99,6 +102,34 @@ export async function signInWithGoogleRedirect(): Promise<void> {
   await persistenceReady;
   markPendingRedirect();
   await signInWithRedirect(auth, googleProvider);
+}
+
+export async function signInWithAdminPassword(
+  email: string,
+  password: string
+): Promise<User> {
+  await persistenceReady;
+  const credential = await signInWithEmailAndPassword(auth, email.trim(), password);
+  readAndClearPendingRedirect();
+  return credential.user;
+}
+
+export async function sendAdminPasswordReset(email: string): Promise<void> {
+  await sendPasswordResetEmail(auth, email.trim());
+}
+
+export async function sendVerificationToCurrentUser(): Promise<void> {
+  if (!auth.currentUser) {
+    throw new Error('Please sign in first.');
+  }
+  await sendEmailVerification(auth.currentUser);
+}
+
+export async function refreshCurrentUser(): Promise<User | null> {
+  if (!auth.currentUser) return null;
+  await auth.currentUser.reload();
+  await auth.currentUser.getIdToken(true);
+  return auth.currentUser;
 }
 
 export interface RedirectCheckResult {

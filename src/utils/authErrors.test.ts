@@ -73,6 +73,22 @@ test('formatAuthErrorMessage produces clear user guidance for common Vercel auth
     formatAuthErrorMessage({ code: 'auth/network-request-failed' }),
     /internet connection/i
   );
+  assert.match(
+    formatAuthErrorMessage({ code: 'auth/operation-not-allowed' }),
+    /Email\/Password/i
+  );
+  assert.match(
+    formatAuthErrorMessage({ code: 'auth/invalid-credential' }),
+    /Incorrect email or password/i
+  );
+  assert.match(
+    formatAuthErrorMessage({ code: 'auth/too-many-requests' }),
+    /Too many unsuccessful/i
+  );
+  assert.match(
+    formatAuthErrorMessage({ code: 'auth/invalid-email' }),
+    /valid email/i
+  );
 });
 
 test('resolveRedirectOutcomeMessage detects silent dropped redirect sessions', () => {
